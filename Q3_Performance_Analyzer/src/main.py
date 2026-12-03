@@ -14,9 +14,9 @@ OUTPUT = os.path.join(BASE_DIR, "..", "raw_timings.csv")
 
 
 def run_program(mode, n, processes):
-
     command = [
-        "mpirun", "--oversubscribe",
+        "mpirun",
+        "--oversubscribe",
         "-np", str(processes),
         PROGRAM, mode, str(n)
     ]
@@ -38,22 +38,23 @@ def run_program(mode, n, processes):
 
 
 def main():
-
     results = []
 
     print("Starting performance experiments...\n")
 
     for n in SIZES:
+        expected = n * (n + 1) // 2
 
-        # Serial execution
+        # Serial baseline (P=1)
+        serial_times = []
+
         for run in range(1, REPEATS + 1):
-
             time_taken, total = run_program("serial", n, 1)
-
-            expected = n * (n + 1) // 2
 
             if total != expected:
                 raise ValueError("Serial result is incorrect")
+
+            serial_times.append(time_taken)
 
             results.append({
                 "workload": "sum",
@@ -63,11 +64,6 @@ def main():
                 "time_sec": time_taken
             })
 
-        serial_times = [
-            row["time_sec"] for row in results
-            if row["n"] == n and row["p"] == 1
-        ]
-
         serial_median = statistics.median(serial_times)
 
         print(
@@ -76,21 +72,21 @@ def main():
             )
         )
 
-        # Parallel execution
-        for p in PROCESSES:
+        # Parallel execution (P=2, 4, 8)
+        for p in PROCESSES[1:]:
+            parallel_times = []
 
             for run in range(1, REPEATS + 1):
-
                 time_taken, total = run_program(
                     "parallel", n, p
                 )
-
-                expected = n * (n + 1) // 2
 
                 if total != expected:
                     raise ValueError(
                         "Incorrect result for N={}, P={}".format(n, p)
                     )
+
+                parallel_times.append(time_taken)
 
                 results.append({
                     "workload": "sum",
@@ -99,12 +95,6 @@ def main():
                     "run": run,
                     "time_sec": time_taken
                 })
-
-            parallel_times = [
-                row["time_sec"] for row in results
-                if row["n"] == n and row["p"] == p
-                and row["run"] != "median"
-            ]
 
             median_time = statistics.median(parallel_times)
 
@@ -115,8 +105,7 @@ def main():
             )
 
     # Save all individual timings
-    with open(OUTPUT, "w") as file:
-
+    with open(OUTPUT, "w", newline="") as file:
         writer = csv.DictWriter(
             file,
             fieldnames=[
